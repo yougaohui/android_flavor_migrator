@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sample App Premium</string>
+    <string name="welcome_message">Welcome to Premium Sample App!</string>
+    <string name="button_text">Premium Click Me</string>
+    <string name="premium_feature">Exclusive Premium Feature</string>
+    <color name="primary_color">#FF6B35</color>
+    <color name="accent_color">#F7931E</color>
+</resources>

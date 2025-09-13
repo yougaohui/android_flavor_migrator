@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sample App</string>
+    <string name="welcome_message">Welcome to Sample App!</string>
+    <string name="button_text">Click Me</string>
+    <string name="premium_feature">Premium Feature</string>
+    <color name="primary_color">#6200EE</color>
+    <color name="accent_color">#03DAC5</color>
+</resources>
