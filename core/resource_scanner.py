@@ -47,7 +47,7 @@ class ResourceScanner:
         self._scan_flavor_resources(flavor_name)
         
         # 检测冲突
-        conflicts = self._detect_conflicts()
+        conflicts = self._detect_conflicts(flavor_name)
         
         self.logger.info(f"扫描完成，发现 {len(conflicts)} 个资源冲突")
         return conflicts
@@ -61,10 +61,14 @@ class ResourceScanner:
             self.logger.warning("主包资源目录不存在")
             return
         
+        # 扫描标准资源目录
         for resource_type in SUPPORTED_RESOURCE_TYPES:
             resource_dir = main_res_path / resource_type
             if resource_dir.exists():
                 self._scan_resource_directory(resource_dir, resource_type, self.main_resources)
+        
+        # 扫描带限定符的资源目录（如 layout-ldrtl, drawable-hdpi 等）
+        self._scan_qualified_resource_directories(main_res_path, self.main_resources)
     
     def _scan_flavor_resources(self, flavor_name: str):
         """扫描马甲包资源"""
@@ -75,10 +79,14 @@ class ResourceScanner:
             self.logger.warning(f"马甲包 '{flavor_name}' 资源目录不存在")
             return
         
+        # 扫描标准资源目录
         for resource_type in SUPPORTED_RESOURCE_TYPES:
             resource_dir = flavor_res_path / resource_type
             if resource_dir.exists():
                 self._scan_resource_directory(resource_dir, resource_type, self.flavor_resources)
+        
+        # 扫描带限定符的资源目录（如 layout-ldrtl, drawable-hdpi 等）
+        self._scan_qualified_resource_directories(flavor_res_path, self.flavor_resources)
     
     def _scan_resource_directory(self, resource_dir: Path, resource_type: str, 
                                resource_dict: Dict[str, Set]):
@@ -127,7 +135,58 @@ class ResourceScanner:
         
         return resource_name
     
-    def _detect_conflicts(self) -> List[Dict]:
+    def _scan_qualified_resource_directories(self, res_path: Path, resource_dict: Dict[str, Set]):
+        """扫描带限定符的资源目录（如 layout-ldrtl, drawable-hdpi 等）"""
+        self.logger.debug("扫描带限定符的资源目录...")
+        
+        try:
+            if not res_path.exists():
+                self.logger.debug(f"资源路径不存在: {res_path}")
+                return
+                
+            dirs = list(res_path.iterdir())
+            self.logger.debug(f"发现 {len(dirs)} 个目录")
+            
+            qualified_dirs = []
+            for dir_path in dirs:
+                if dir_path.is_dir():
+                    dir_name = dir_path.name
+                    # 检查是否是带限定符的资源目录
+                    if self._is_qualified_resource_directory(dir_name):
+                        qualified_dirs.append((dir_path, dir_name))
+            
+            self.logger.debug(f"发现 {len(qualified_dirs)} 个限定符目录")
+            
+            for dir_path, dir_name in qualified_dirs:
+                try:
+                    # 提取基础资源类型
+                    base_resource_type = self._extract_base_resource_type(dir_name)
+                    if base_resource_type:
+                        self.logger.debug(f"扫描限定符目录: {dir_name} -> {base_resource_type}")
+                        self._scan_resource_directory(dir_path, base_resource_type, resource_dict)
+                except Exception as e:
+                    self.logger.warning(f"扫描限定符目录失败 {dir_name}: {str(e)}")
+                    continue
+                    
+        except Exception as e:
+            self.logger.error(f"扫描限定符目录时出错: {str(e)}")
+    
+    def _is_qualified_resource_directory(self, dir_name: str) -> bool:
+        """判断是否是带限定符的资源目录"""
+        # 检查是否包含连字符（限定符）
+        if '-' not in dir_name:
+            return False
+        
+        # 提取基础资源类型
+        base_type = dir_name.split('-')[0]
+        return base_type in SUPPORTED_RESOURCE_TYPES
+    
+    def _extract_base_resource_type(self, dir_name: str) -> str:
+        """从带限定符的目录名中提取基础资源类型"""
+        base_type = dir_name.split('-')[0]
+        return base_type if base_type in SUPPORTED_RESOURCE_TYPES else None
+    
+    def _detect_conflicts(self, flavor_name: str = None) -> List[Dict]:
         """检测资源冲突"""
         conflicts = []
         
@@ -143,7 +202,7 @@ class ResourceScanner:
                     'resource_type': resource_type,
                     'resource_name': resource_name,
                     'main_path': self._find_resource_path(resource_type, resource_name, 'main'),
-                    'flavor_path': self._find_resource_path(resource_type, resource_name, 'flavor'),
+                    'flavor_path': self._find_resource_path(resource_type, resource_name, 'flavor', flavor_name),
                     'severity': self._get_conflict_severity(resource_type, resource_name)
                 }
                 conflicts.append(conflict)
@@ -152,12 +211,15 @@ class ResourceScanner:
         return conflicts
     
     def _find_resource_path(self, resource_type: str, resource_name: str, 
-                           source: str) -> str:
+                           source: str, flavor_name: str = None) -> str:
         """查找资源文件路径"""
         if source == 'main':
             base_path = self.project_path / "src" / "main" / "res"
         else:
-            base_path = self.project_path / "src" / "flavor" / "res"
+            if flavor_name:
+                base_path = self.project_path / "src" / flavor_name / "res"
+            else:
+                base_path = self.project_path / "src" / "flavor" / "res"
         
         resource_dir = base_path / resource_type
         if not resource_dir.exists():
